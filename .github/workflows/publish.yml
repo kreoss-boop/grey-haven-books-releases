@@ -1,0 +1,41 @@
+# When an installer is pushed into incoming/, check it against its checksum,
+# publish it as a release (the program looks at the latest one), and clear
+# incoming/ so the page stays tidy.
+name: Publish installer
+
+on:
+  push:
+    branches: [main]
+    paths: ["incoming/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd incoming
+          VERSION=$(tr -d '[:space:]' < version.txt)
+          sha256sum -c ./*.sha256
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already published"; exit 1
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" \
+            --title "Grey Haven Books $VERSION" --notes-file notes.md ./*.exe ./*.sha256
+
+      - name: Clear incoming
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          V=$(tr -d '[:space:]' < incoming/version.txt)
+          git rm -q -r incoming
+          git commit -q -m "Published $V; clear incoming"
+          git push -q
